@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>DualSpeakerSync</string>
+<key>CFBundleIdentifier</key><string>local.DualSpeakerSync</string>
+<key>CFBundleName</key><string>DualSpeakerSync</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>7</string>
+<key>LSMinimumSystemVersion</key><string>14.2</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>LSUIElement</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>捕获本机系统声音，经独立音量与延迟处理后发送到你选择的音响。正常播放不使用麦克风；自动校准会另行请求麦克风权限。声音仅在本机处理，不会上传。</string>
+<key>NSMicrophoneUsageDescription</key><string>仅在你选择自动校准时录制短暂测试音，测量各音响的延迟和相对响度。麦克风录音不会播放、保存到文件或上传。</string>
+</dict></plist>
