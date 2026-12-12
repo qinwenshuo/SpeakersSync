@@ -281,13 +281,13 @@ static OSStatus createCapture(DSSRouter *r) {
     CHECK(AudioObjectGetPropertyData(kAudioObjectSystemObject,&address,sizeof(pid),&pid,&size,&selfProcess));
     if(!selfProcess) return kAudioUnitErr_FailedInitialization; // Never capture our own rendered output.
     CATapDescription *desc=[[CATapDescription alloc] initStereoGlobalTapButExcludeProcesses:@[@(selfProcess)]];
-    desc.name=@"DualSpeakerSync System Audio";
+    desc.name=@"SpeakersSync System Audio";
     desc.privateTap=YES;
     desc.muteBehavior=CATapMutedWhenTapped; // Original playback returns automatically when capture stops.
     OSStatus status=AudioHardwareCreateProcessTap(desc,&r->tap);
     if(status) return status;
     NSDictionary *composition=@{
-        @kAudioAggregateDeviceNameKey: @"DualSpeakerSync Private Capture",
+        @kAudioAggregateDeviceNameKey: @"SpeakersSync Private Capture",
         @kAudioAggregateDeviceUIDKey: [[NSUUID UUID] UUIDString],
         @kAudioAggregateDeviceIsPrivateKey: @YES,
         @kAudioAggregateDeviceIsStackedKey: @NO,

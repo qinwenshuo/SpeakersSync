@@ -369,7 +369,7 @@ final class RouterModel: ObservableObject {
         if controlsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
                                   styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            window.title = "Dual Speaker Sync v0.8"; window.isReleasedWhenClosed = false
+            window.title = "SpeakersSync v0.8"; window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ContentView(model: self)); window.center(); controlsWindow = window
         }
         controlsWindow?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)

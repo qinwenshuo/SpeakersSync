@@ -1,4 +1,4 @@
-# Dual Speaker Sync v0.8 · 打开即播放，每路随时开关
+# SpeakersSync v0.8 · 打开即播放，每路随时开关
 
 无需 BlackHole，无 Start/Stop 按钮。App 打开后自动捕获并分发当前系统声音；A/B/C 都是独立、可选的输出，只有一台音响也能使用。
 
@@ -7,7 +7,7 @@
 ## 使用
 
 1. 退出旧版。系统设置 → 声音 → 输出，选择普通扬声器，例如 MacBook Pro Speakers，不使用 BlackHole 或多输出设备。
-2. 解压，把 `build/DualSpeakerSync.app` 拖到“应用程序”，再打开。
+2. 解压，把 `build/SpeakersSync.app` 拖到“应用程序”，再打开。
 3. 首次允许系统音频录制权限；正常播放不读取麦克风，点击自动校准时才另行请求麦克风权限。系统可能要求退出重开后权限才生效。
 4. App 会自动接管播放，不用按 Start。原有的 A/B/C 设备会恢复；首次使用且没有任何历史选择时，A 默认使用当前系统输出。
 5. 每一路都可选择设备、切换“输出”开关、调音量和延迟。选择新设备默认开启该路；取消设备则关闭该路。A 未选设备不会再阻止 B/C，任何一路都可独立使用。
@@ -87,10 +87,10 @@ Xcode 或含 macOS 14.2+ SDK 的 Swift 5.9+ Command Line Tools：
 ./test-routing.sh
 ./test-calibration.sh
 ./build-app.sh
-open build/DualSpeakerSync.app
+open build/SpeakersSync.app
 ```
 
-也可打开 `DualSpeakerSync.xcodeproj` 运行。同源 Swift Package 已编译通过，完整 Xcode 的实际 Build/Run 未实测。采用本地 ad-hoc 签名，不启用 App Sandbox，无需付费开发者账号。日常使用推荐安装到“应用程序”，不推荐 `swift run`。
+也可打开 `SpeakersSync.xcodeproj` 运行。同源 Swift Package 已编译通过，完整 Xcode 的实际 Build/Run 未实测。采用本地 ad-hoc 签名，不启用 App Sandbox，无需付费开发者账号。日常使用推荐安装到“应用程序”，不推荐 `swift run`。
 
 构建脚本使用 native SwiftPM 后端并把缓存放在 `.build`；Swift 6.4 会显示后端弃用警告，但本次构建通过。脚本清理生成 App 的 Finder 扩展属性并校验签名。
 
@@ -116,9 +116,9 @@ open build/DualSpeakerSync.app
 | --- | --- |
 | `Sources/DSP/DSP.m` | 原生捕获、三路音频处理、实时输出开关、单路设备重配置 |
 | `Sources/DSP/include/DSP.h` | Swift / C 接口 |
-| `Sources/DualSpeakerSync/RouterModel.swift` | 自动会话、每路状态保存、重连、单路错误重试 |
-| `Sources/DualSpeakerSync/App.swift` | 无 Start/Stop 的菜单栏与控制面板、睡眠唤醒生命周期 |
-| `Sources/DualSpeakerSync/Devices.swift` | 设备枚举与零/一/多路路径验证 |
+| `Sources/SpeakersSync/RouterModel.swift` | 自动会话、每路状态保存、重连、单路错误重试 |
+| `Sources/SpeakersSync/App.swift` | 无 Start/Stop 的菜单栏与控制面板、睡眠唤醒生命周期 |
+| `Sources/SpeakersSync/Devices.swift` | 设备枚举与零/一/多路路径验证 |
 
 ## 校准实现
 

@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct DualSpeakerSyncApp: App {
+struct SpeakersSyncApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
         MenuBarExtra { MenuPanel(model: delegate.model) } label: { MenuIcon(model: delegate.model) }
@@ -37,7 +37,7 @@ struct DualSpeakerSyncApp: App {
 struct MenuIcon: View {
     @ObservedObject var model: RouterModel
     var body: some View {
-        Label("Dual Speaker Sync", systemImage: model.calibrating ? "waveform" : (model.running && model.activeCount > 0 ? "speaker.wave.2.fill" : "speaker.slash"))
+        Label("SpeakersSync", systemImage: model.calibrating ? "waveform" : (model.running && model.activeCount > 0 ? "speaker.wave.2.fill" : "speaker.slash"))
     }
 }
 
@@ -45,7 +45,7 @@ struct MenuPanel: View {
     @ObservedObject var model: RouterModel
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Dual Speaker Sync · v0.8").font(.headline)
+            Text("SpeakersSync · v0.8").font(.headline)
             Button("打开控制面板") { model.showControls() }
             ForEach(model.lanes) { lane in
                 Toggle(lane.title + " · " + lane.name, isOn: Binding(
@@ -80,7 +80,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     VStack(alignment: .leading) {
-                        Text("Dual Speaker Sync").font(.title2.bold())
+                        Text("SpeakersSync").font(.title2.bold())
                         Text("v0.8 · 打开即播放 · 每路随时开关").foregroundStyle(.secondary)
                     }
                     Spacer()

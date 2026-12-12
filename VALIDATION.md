@@ -141,7 +141,7 @@
 ## 已执行并通过
 
 - 使用本机 Apple Silicon、Swift 6.4 / Command Line Tools 构建 Release，可执行文件目标为 macOS 13+。
-- `./build-app.sh` 成功生成 `build/DualSpeakerSync.app`；脚本中的 `codesign --verify --strict` 已通过。
+- `./build-app.sh` 成功生成 `build/SpeakersSync.app`；脚本中的 `codesign --verify --strict` 已通过。
 - 压缩包在 `/private/tmp` 解压后，App 签名再次验证通过，且可执行权限保留；同步目录可能后续附加 Finder 元数据，因此以压缩包复核结果为准。
 - `./test-dsp.sh` 通过，输出 `DSP self-test: PASS (code 0)`。测试使用严格 C 编译警告、AddressSanitizer 与 UndefinedBehaviorSanitizer，无报错。
 - 覆盖：两路 100 ms 差值、48k→44.1k 重采样、输入尚未积累时静音、环形缓冲回绕、左右独立样本、单声道混合、基础速率修正边界、0–1000 ms 上限、测试短音注入。
@@ -150,7 +150,7 @@
 ## 未验证
 
 - 完整 Xcode 的 Build/Run：本机选中的是 Command Line Tools，因此交付的 Xcode 工程仅检查了文件格式；实际编译通过的是使用同一份源代码的 Swift Package。
-- 窗口显示、交互与权限提示：电脑控制工具返回“Computer Use was not approved to use DualSpeakerSync”，未获得界面检查权限；未尝试绕过限制。
+- 窗口显示、交互与权限提示：电脑控制工具返回“Computer Use was not approved to use SpeakersSync”，未获得界面检查权限；未尝试绕过限制。
 - BlackHole + 两只真实蓝牙音响的播放、长期漂移、热插拔与睡眠恢复，未进行硬件验收。代码测试不构成真实同步精度证明。
 - Intel 架构编译/运行未实测。本次附带的 App 为 arm64；Intel Mac 请从源码重新构建。
 

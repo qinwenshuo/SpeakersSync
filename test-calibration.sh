@@ -9,6 +9,6 @@ clang -std=c11 -Wall -Wextra -Werror -O2 -g -fsanitize=address,undefined \
 export CLANG_MODULE_CACHE_PATH="$PWD/.build/module-cache"
 mkdir -p "$CLANG_MODULE_CACHE_PATH"
 swiftc -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
-  Sources/DualSpeakerSync/CalibrationPlan.swift Tests/CalibrationPlanChecks.swift \
+  Sources/SpeakersSync/CalibrationPlan.swift Tests/CalibrationPlanChecks.swift \
   -o .build/tests/calibration-plan-tests
 .build/tests/calibration-plan-tests

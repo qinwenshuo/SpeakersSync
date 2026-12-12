@@ -6,9 +6,9 @@ export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
 build_args=(--build-system native --disable-sandbox --cache-path "$PWD/.build/cache" --config-path "$PWD/.build/config" --security-path "$PWD/.build/security" -c release)
 swift build "${build_args[@]}"
 bin_dir="$(swift build "${build_args[@]}" --show-bin-path)"
-app="$PWD/build/DualSpeakerSync.app"
+app="$PWD/build/SpeakersSync.app"
 mkdir -p "$app/Contents/MacOS"
-cp "$bin_dir/DualSpeakerSync" "$app/Contents/MacOS/DualSpeakerSync"
+cp "$bin_dir/SpeakersSync" "$app/Contents/MacOS/SpeakersSync"
 cp AppInfo.plist "$app/Contents/Info.plist"
 # Finder / synced folders may add metadata that codesign rejects.
 xattr -cr "$app"
