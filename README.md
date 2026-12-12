@@ -1,137 +1,81 @@
-# SpeakersSync v0.8 · 打开即播放，每路随时开关
+# SpeakersSync
 
-无需 BlackHole，无 Start/Stop 按钮。App 打开后自动捕获并分发当前系统声音；A/B/C 都是独立、可选的输出，只有一台音响也能使用。
+**English** | [简体中文](README.zh-CN.md)
 
-要求 macOS 14.2+。附带 App 为 Apple Silicon arm64；Intel 可从源码构建，尚未实测。
+Play your Mac's sound on up to three speakers at once, and keep them in sync.
 
-## 使用
+SpeakersSync is a macOS menu bar app. It takes whatever your Mac is playing and sends it to the speakers you choose: Bluetooth, USB, built-in, or a mix. Different speakers lag by different amounts, which you hear as an echo. SpeakersSync lets you delay each one so they line up.
 
-1. 退出旧版。系统设置 → 声音 → 输出，选择普通扬声器，例如 MacBook Pro Speakers，不使用 BlackHole 或多输出设备。
-2. 解压，把 `build/SpeakersSync.app` 拖到“应用程序”，再打开。
-3. 首次允许系统音频录制权限；正常播放不读取麦克风，点击自动校准时才另行请求麦克风权限。系统可能要求退出重开后权限才生效。
-4. App 会自动接管播放，不用按 Start。原有的 A/B/C 设备会恢复；首次使用且没有任何历史选择时，A 默认使用当前系统输出。
-5. 每一路都可选择设备、切换“输出”开关、调音量和延迟。选择新设备默认开启该路；取消设备则关闭该路。A 未选设备不会再阻止 B/C，任何一路都可独立使用。
-6. 关闭控制窗口后继续在菜单栏运行。菜单栏可直接切换 A/B/C 输出开关、调总音量或打开控制面板。
+## Features
 
-App 只分发正在播放的系统声音，不会自行启动音乐播放器。
+- **Up to three speakers**, each with its own on/off switch, volume and delay. You can change them while music plays.
+- **One volume for everything.** The keyboard volume and mute keys control all active speakers together.
+- **Automatic calibration** (experimental). Your Mac's microphone measures each speaker, then the app suggests delay and volume settings for you to accept or discard.
+- **Reconnects by itself** when a speaker drops out and comes back.
+- **Works with any app's audio**, with no extra audio driver to install.
 
-## 一键自动校准（实验功能）
+## Requirements
 
-1. 开启并连接至少两路音响。把 Mac 或内置/有线麦克风放在平时听音的位置，保持房间安静，不要移动设备或改变音响本体音量。
-2. 在控制面板下方的“自动校准延迟与音量”选择测量麦克风，点击“一键自动校准”。仅支持内置及有线 USB/Thunderbolt/FireWire 输入，不选择蓝牙麦克风，以免切换到通话模式。外置多通道接口目前读取第一个输入通道。
-3. 第一次允许麦克风权限。程序会暂时静音正常音乐分发，并依次让每台音响播放三次约 180 ms 的短扫频，约需 20–35 秒。音乐播放器的进度继续前进；你也可以事先暂停音乐。
-4. 完成后恢复正常分发并显示每路的测量结果、延迟建议和音量建议。**这时设置尚未改变**，点击“应用建议”才修改；“放弃”保持原设置。
-5. 应用后可以“撤销上次校准”（撤销记录只保留在当前 App 运行期间）。手动改动某路音量、延迟、设备或输出开关后，建议和撤销记录会清除，避免覆盖后来的修改。
+- macOS 14.2 or later
+- Xcode, or the Command Line Tools with Swift 5.9 or later, to build the app
 
-可以随时取消，退出、休眠、设备断开或格式变化也会停止测量。失败或取消不会改动原来的音量和延迟。菜单栏“全部静音”在校准中仍有效，会先取消测试再静音。
+It has been tested on Apple Silicon only. The app's interface is currently in Chinese; the steps below include the button names.
 
-麦克风只记录测量数据，**不会送回任何音响**，不写音频文件、不上传。普通播放不打开麦克风。测试音使用固定、受总音量和最低单路音量限制的小幅度信号，不会因听不清而自动提高音量。
+## Install
 
-### 建议值怎么算
+There is no prebuilt download yet, so build it from source:
 
-- 通过共享 hostTime 与短扫频的匹配滤波峰估计各路到达时间。麦克风的公共延迟会在相对差值中抵消；结果不是设备的绝对蓝牙延迟。
-- 最慢的一路附加延迟设为 0，其余增加相应差值。显示并应用的是新的附加延迟总值，不是在原滑块值上再叠加。
-- 用相同幅度测试音测量各路相对幅度，再结合当前单路音量，把较响的路降低到当前最轻一路的水平。**任何单路建议音量都不高于原值**，总音量保持不变。
-- 每路测三次，延迟跨度超过 5 ms、响度跨度超过 2 dB、信噪比低于 12 dB、削波或强竞争反射峰时拒绝应用建议；不会把不可靠结果直接写入设置。
+```bash
+git clone https://github.com/qinwenshuo/SpeakersSync.git
+cd SpeakersSync
+./build-app.sh
+cp -R build/SpeakersSync.app /Applications/
+open /Applications/SpeakersSync.app
+```
 
-内置麦克风能用于初步相对校准，不能代替校准过的声压计。房间反射、麦克风频响及系统输入处理会影响结果；“最佳”仅针对这个测量位置和当前连接状态。蓝牙重连、移动设备或换听音位置后应重新测量。本版没有持续监听或播放中自动追踪。
+macOS will ask for permission to record system audio. The app needs this to pass the sound on to your speakers. You may have to reopen the app after allowing it.
 
-## 输出开关的行为
+## Use
 
-- **关闭某一路**：该路在约 10 ms 内平滑静音，记住其设备、音量与延迟。重新开启就按原设置恢复，不用重新开始整个音频会话。
-- **全部关闭**：保持系统声音接管，所有输出静音；不会恢复默认扬声器直出。即使三路都没有选择设备，也可以保持接管并静音。
-- **更换设备**：只重新配置对应的输出实例，保留系统捕获和其余输出。新设备初始化及基础缓冲可能使这一条输出短暂停顿，不保证无缝。
-- **设备断开**：只移除该设备的输出，保留其 UID 与开关状态。开启状态的设备重连后自动恢复；未开启的设备保持关闭。
-- **单台设备启动失败**：其他输出继续，失败一路显示错误并每约 5 秒重试。不会要求 A/B 同时可用。
-- **退出 App**：销毁 Tap、恢复普通系统播放。普通播放继续使用当前的系统音量。
+1. Connect your speakers to the Mac.
+2. Click the speaker icon in the menu bar and choose **打开控制面板** (Open control panel).
+3. Pick a device for Speaker A, B and C. One or two is fine too.
+4. Play something. Set the overall level with your volume keys, and balance the speakers with each one's **单独音量** (volume) slider.
 
-运行中可以随时修改设备与开关；同一设备不能重复分配到不同路。
+Closing the window leaves the app running in the menu bar. To go back to normal playback, choose **退出并恢复普通播放** (Quit and restore normal playback).
 
-## 菜单栏与登录启动
+### Getting the speakers in sync
 
-关闭窗口不退出，屏幕顶部保留扬声器图标。菜单栏提供 A/B/C 开关、总音量、全部静音、控制面板和“退出并恢复普通播放”。
+**By ear:** click **Test Click**. Whichever speaker you hear first needs more **附加延迟** (delay). Adjust until the clicks merge into one.
 
-App 每次打开都会自动接管，没有单独的自动恢复开关。想登录后直接使用，将 App 放在“应用程序”后开启“登录时启动”；若系统要求审批，在“系统设置 → 通用 → 登录项”中允许。交付过程没有替用户注册登录项。
+**Automatically:** put your Mac where you normally listen, keep the room quiet, and click **一键自动校准** (Calibrate). Each speaker plays a few short test sounds, which takes about 20–35 seconds. Nothing changes until you click **应用建议** (Apply).
 
-休眠时释放捕获，唤醒后自动恢复。设备发现、重连和格式检测每约一秒进行一次。权限或系统输出设置未就绪时显示原因并自动重试，修正后也可点击“刷新设备”立即重试。
+Bluetooth delay can change between connections, so you may need to adjust again after reconnecting.
 
-## 音量和延迟
+## Troubleshooting
 
-- **总音量就是电脑音量**：App 总音量、键盘音量键和系统设置里的音量双向同步，并写入每一台已开启音响的系统音量。0% 完全无声；总音量和单路音量都为 100% 时，音响的系统音量和软件信号都不衰减。
-- 电脑静音键会同时静音所有输出。
-- 单路音量调节各音响之间的比例，采用平方曲线（50% 约为 -12 dB），让整段滑块的变化更均匀。旧版保存的单路音量会自动换算，响度不变。
-- 启动时以电脑当前音量为准；macOS 切换默认输出时保持原总音量，避免突然变响。
-- 没有系统音量控制的设备（部分 HDMI / USB 解码器）改用软件总音量。
-- 退出 App 后，各音响保留最后一次同步的系统音量。
-- “输出”关闭不会把音量滑块改成 0，所以重新开启能恢复原来的音量。单独音量、延迟可在关闭该路时预调。
-- 每路附加延迟 0–1000 ms，步进 1 ms；仍有共享 100 ms 基础缓冲和设备自身延迟。
-- 播放音乐时按 Test Click，哪只先响就增加哪一路延迟；蓝牙重连后可能需重新校准。
-- 音量按 A/B/C 通道保存，延迟按通道和设备 UID 保存；兼容读取旧版设备、音量和延迟设置。
-- 用音响自身按键改变的音量只影响那一台，下次调整总音量时会重新同步。有些音响的本体音量与系统音量相互独立，这类本体音量仍需在音响上调好。
-- 不同音响在同一系统音量百分比下的衰减曲线不同，总音量大幅变化后，各路响度比例可能需要微调。
+- **No sound:** check that SpeakersSync is allowed to record system audio in System Settings → Privacy & Security, then reopen the app.
+- **The app asks you to change the output:** in System Settings → Sound, choose a regular speaker rather than a virtual or multi-output device.
+- **One speaker stays too quiet:** some speakers have their own volume, separate from the Mac's. Turn it up on the speaker itself.
 
-## 权限和排查
+## Privacy
 
-正常播放无需麦克风权限，自动校准需要麦克风权限。原生捕获需要“系统音频录制”或“屏幕与系统音频录制”权限，名称因 macOS 版本而异。若捕获失败会显示错误并约每 15 秒重试；授权后仍不工作可退出重开。
+All audio is processed on your Mac. Nothing is saved or uploaded. The microphone is used only during calibration.
 
-窗口底部显示输入“有声音 / 静音 / 等待系统音频”和缺帧缓冲次数。尚未收到回调不等于失败，播放器未活动时 Tap 可能没有数据。
+## How it works
 
-请先低音量试听。若总音量 0% 后仍有音乐，可能存在绕过本 App 的播放路径、其他音频路由程序，或系统捕获未获授权；先退出旧版和其他路由程序，再检查权限。受保护内容可能无法捕获。
+SpeakersSync captures system audio with a Core Audio process tap and keeps it in a short shared buffer. Each speaker reads from that buffer at its own delay, with small speed corrections because every device's clock runs slightly differently. This adds at least 100 ms of delay overall, so video may look slightly ahead of the sound.
 
-## 构建和验证
+The audio engine is in `Sources/DSP`, the calibration analysis in `Sources/CalibrationCore`, and the SwiftUI app in `Sources/SpeakersSync`.
 
-Xcode 或含 macOS 14.2+ SDK 的 Swift 5.9+ Command Line Tools：
+To run the tests:
 
 ```bash
 ./test-dsp.sh
 ./test-routing.sh
 ./test-calibration.sh
-./build-app.sh
-open build/SpeakersSync.app
 ```
 
-也可打开 `SpeakersSync.xcodeproj` 运行。同源 Swift Package 已编译通过，完整 Xcode 的实际 Build/Run 未实测。采用本地 ad-hoc 签名，不启用 App Sandbox，无需付费开发者账号。日常使用推荐安装到“应用程序”，不推荐 `swift run`。
+## License
 
-构建脚本使用 native SwiftPM 后端并把缓存放在 `.build`；Swift 6.4 会显示后端弃用警告，但本次构建通过。脚本清理生成 App 的 Finder 扩展属性并校验签名。
-
-## 架构
-
-```text
-其他应用系统播放 → 原生 Process Tap（排除本 App，读取时抑制原始直出）
-                → 私有临时 Aggregate / 输入 IOProc / 共享历史缓冲
-                ├→ A 独立读游标 / 延迟 / 音量 / 输出开关 → AUHAL A
-                ├→ B 独立读游标 / 延迟 / 音量 / 输出开关 → AUHAL B
-                └→ C 独立读游标 / 延迟 / 音量 / 输出开关 → AUHAL C
-```
-
-- 先在系统默认设备上启动静音临时输出，取得并排除自身 Core Audio 进程，再启动捕获。随后逐路连接用户选择的设备；单路失败不会阻止整个会话。
-- `dss_enabled` 通过原子控制值切换音频增益，不销毁 Tap、不清空历史缓冲。已打开且关闭输出的 AU 保持静音，重新开启可立即恢复；尚未打开的关闭通道不尝试启动硬件。
-- `dss_set_output` 在控制线程停止/释放一条输出的 AU，再建立对应新设备实例；不会销毁共享 Tap 或停止其他输出。
-- 所有输出都没有分配设备时，会移除初始化所需的临时输出，但保留捕获，防止系统原音漏出。
-- 原生捕获支持 Float32 平面/交错数据，统一为立体声。实时回调不申请内存、不做文件/网络/UI 操作、不等待互斥锁。
-- 独立采样率、hostTime 时间基准、2²⁰ 帧历史缓冲、线性插值、最多 ±0.2% 基础漂移修正沿用此前实现。
-- 系统默认输出或源捕获格式变化时自动重建会话，可能短暂中断；这与单路设备切换不同。
-
-| 文件 | 职责 |
-| --- | --- |
-| `Sources/DSP/DSP.m` | 原生捕获、三路音频处理、实时输出开关、单路设备重配置 |
-| `Sources/DSP/include/DSP.h` | Swift / C 接口 |
-| `Sources/SpeakersSync/RouterModel.swift` | 自动会话、每路状态保存、重连、单路错误重试 |
-| `Sources/SpeakersSync/App.swift` | 无 Start/Stop 的菜单栏与控制面板、睡眠唤醒生命周期 |
-| `Sources/SpeakersSync/Devices.swift` | 设备枚举与零/一/多路路径验证 |
-
-## 校准实现
-
-独立的麦克风 AUHAL 把单声道录音写入预分配内存。测量时正常音乐以约 10 ms 淡出，只有指定输出按 hostTime 播放 Hann 窗扫频；测试音直接生成，不经过麦克风缓冲。录完一轮后停止麦克风回调，复制只读录音到后台分析任务。
-
-`CalibrationCore.c` 在后台用 FFT 卷积做匹配滤波，检查相关性、信噪比、削波及竞争峰。`CalibrationPlan.swift` 汇总三次测量并生成不放大的建议。结果应用和撤销在主线程执行并保存到原有设置。单独的录音对象负责释放内存，不与实时写入并发。
-
-`Sources/CalibrationCore` 是无第三方依赖的 C 目标；源码包和 Xcode 工程均已包含。普通音频 DSP 测试还覆盖测量模式对目标音响的隔离、普通音乐抑制、麦克风不回放以及结束测量后恢复正常输出。
-
-## 验证边界
-
-已通过编译、合成 DSP 测试、路径回归测试和打包签名复核，详见 `VALIDATION.md`。**真实系统捕获、麦克风与系统权限弹窗、菜单栏交互、热切换硬件、登录启动、真实房间校准和三只音响同时播放尚未实测。**
-
-当前重采样使用线性插值，没有抗混叠滤波。蓝牙内部缓存和延迟可能变化，1 ms 为调节分辨率，不是同步精度保证。
-
-接口参考：[Apple Core Audio Process Tap](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps)、[SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice)。
+[MIT](LICENSE)
