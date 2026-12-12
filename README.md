@@ -15,16 +15,17 @@ SpeakersSync is a macOS menu bar app. It takes whatever your Mac is playing and 
 - **Works with any app's audio**, with no extra audio driver to install.
 - **English and Simplified Chinese.** The app follows your system language, or you can choose one in the control panel.
 
-## Requirements
-
-- macOS 14.2 or later
-- Xcode, or the Command Line Tools with Swift 5.9 or later, to build the app
-
-It has been tested on Apple Silicon only.
-
 ## Install
 
-There is no prebuilt download yet, so build it from source:
+You need macOS 14.2 or later and an Apple Silicon Mac (M1 or newer).
+
+1. Download the `.dmg` file from the [latest release](https://github.com/qinwenshuo/SpeakersSync/releases/latest), open it, and drag SpeakersSync to Applications.
+2. Open the app. macOS will say it can't verify the app, because it isn't notarized by Apple. Click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+3. Allow system audio recording when asked. The app needs this to pass the sound on to your speakers. You may have to reopen the app afterwards.
+
+### Build from source
+
+You need Xcode, or the Command Line Tools with Swift 5.9 or later. Intel Macs may work this way, but haven't been tested.
 
 ```bash
 git clone https://github.com/qinwenshuo/SpeakersSync.git
@@ -33,8 +34,6 @@ cd SpeakersSync
 cp -R build/SpeakersSync.app /Applications/
 open /Applications/SpeakersSync.app
 ```
-
-macOS will ask for permission to record system audio. The app needs this to pass the sound on to your speakers. You may have to reopen the app after allowing it.
 
 ## Use
 

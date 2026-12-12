@@ -15,16 +15,17 @@ SpeakersSync 是一个 macOS 菜单栏应用。它把 Mac 正在播放的声音�
 - **适用于任何应用的声音**，不用额外安装音频驱动。
 - **支持中文和英文界面**：默认跟随系统语言，也可以在控制面板里手动选择。
 
-## 系统要求
-
-- macOS 14.2 或更高版本
-- 构建需要 Xcode，或带有 Swift 5.9 及以上版本的 Command Line Tools
-
-目前只在 Apple Silicon 上测试过。
-
 ## 安装
 
-暂时没有现成的安装包，需要从源码构建：
+需要 macOS 14.2 或更高版本，以及 Apple 芯片的 Mac（M1 或更新）。
+
+1. 从[最新版本](https://github.com/qinwenshuo/SpeakersSync/releases/latest)下载 `.dmg` 文件，打开后把 SpeakersSync 拖到“应用程序”。
+2. 打开应用。由于应用没有经过 Apple 公证，macOS 会提示无法验证。点击**完成**，再到**系统设置 → 隐私与安全性**，点击**仍要打开**。
+3. 按提示允许录制系统音频，应用需要它才能把声音转发到各台音响。之后可能需要重新打开应用。
+
+### 从源码构建
+
+需要 Xcode，或带有 Swift 5.9 及以上版本的 Command Line Tools。Intel Mac 或许可以用这种方式运行，但没有测试过。
 
 ```bash
 git clone https://github.com/qinwenshuo/SpeakersSync.git
@@ -33,8 +34,6 @@ cd SpeakersSync
 cp -R build/SpeakersSync.app /Applications/
 open /Applications/SpeakersSync.app
 ```
-
-首次打开时，macOS 会请求录制系统音频的权限，应用需要它才能把声音转发到各台音响。允许后可能需要重新打开应用。
 
 ## 使用
 

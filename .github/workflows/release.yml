@@ -1,0 +1,24 @@
+# Push a tag such as v0.9.0 to test, build and publish that version.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the app version
+        run: test "$GITHUB_REF_NAME" = "v$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' AppInfo.plist)"
+      - name: Test
+        run: ./test-dsp.sh && ./test-routing.sh && ./test-calibration.sh
+      - name: Check the Xcode project
+        run: xcodebuild -project SpeakersSync.xcodeproj -target SpeakersSync -configuration Release SYMROOT="$RUNNER_TEMP/xcode" build
+      - name: Package
+        run: ./build-dmg.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/*.dmg --verify-tag --title "SpeakersSync $GITHUB_REF_NAME" --notes-file .github/release-notes.md
