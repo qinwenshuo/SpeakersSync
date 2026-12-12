@@ -45,7 +45,7 @@ struct MenuPanel: View {
     @ObservedObject var model: RouterModel
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Dual Speaker Sync · v0.7").font(.headline)
+            Text("Dual Speaker Sync · v0.8").font(.headline)
             Button("打开控制面板") { model.showControls() }
             ForEach(model.lanes) { lane in
                 Toggle(lane.title + " · " + lane.name, isOn: Binding(
@@ -81,7 +81,7 @@ struct ContentView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text("Dual Speaker Sync").font(.title2.bold())
-                        Text("v0.7 · 打开即播放 · 每路随时开关").foregroundStyle(.secondary)
+                        Text("v0.8 · 打开即播放 · 每路随时开关").foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("刷新设备") { model.refresh() }.disabled(model.calibrating)
@@ -92,7 +92,13 @@ struct ContentView: View {
                     Text(issue).font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(model.lanes) { lane in laneView(lane).disabled(model.calibrating) }
-                GroupBox("总音量") { volumeControl("所有开启的输出", value: $model.masterVolume).padding(8) }
+                GroupBox("总音量（与电脑音量同步）") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        volumeControl("所有开启的输出", value: $model.masterVolume)
+                        Text(model.systemMuted ? "电脑已静音，所有音响同时静音。" : "键盘音量键和系统音量会同时控制所有开启的音响。")
+                            .font(.caption).foregroundStyle(model.systemMuted ? .orange : .secondary)
+                    }.padding(8)
+                }
                     .disabled(model.calibrating)
                 calibrationPanel
                 Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: { model.setLoginEnabled($0) }))

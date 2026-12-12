@@ -1,5 +1,6 @@
 import Foundation
 import CoreAudio
+import AudioToolbox
 
 struct AudioDevice: Identifiable, Hashable {
     let id: AudioDeviceID
@@ -102,5 +103,77 @@ enum RoutingPolicy {
             return "请将系统设置 → 声音 → 输出切回普通扬声器，例如 MacBook Pro Speakers；新版无需 BlackHole 或多输出设备。"
         }
         return nil
+    }
+}
+
+// The device's own volume, i.e. what the macOS volume keys and Sound settings change.
+enum HardwareVolume {
+    static var volumeAddress: AudioObjectPropertyAddress {
+        DeviceCatalog.address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioDevicePropertyScopeOutput)
+    }
+    static var muteAddress: AudioObjectPropertyAddress {
+        DeviceCatalog.address(kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput)
+    }
+    private static func settable(_ id: AudioDeviceID, _ address: AudioObjectPropertyAddress) -> Bool {
+        var a = address; var result = DarwinBoolean(false)
+        return AudioObjectHasProperty(id, &a) && AudioObjectIsPropertySettable(id, &a, &result) == noErr && result.boolValue
+    }
+    /// nil when the device has no volume that software can control (many HDMI / USB DACs).
+    static func read(_ id: AudioDeviceID) -> Double? {
+        guard id != 0, settable(id, volumeAddress) else { return nil }
+        var a = volumeAddress; var value: Float32 = 0
+        var size = UInt32(MemoryLayout<Float32>.size)
+        guard AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr, value.isFinite else { return nil }
+        return Double(min(1, max(0, value)))
+    }
+    @discardableResult
+    static func write(_ id: AudioDeviceID, _ level: Double) -> Bool {
+        guard id != 0, level.isFinite, settable(id, volumeAddress) else { return false }
+        var a = volumeAddress; var value = Float32(min(1, max(0, level)))
+        return AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<Float32>.size), &value) == noErr
+    }
+    static func muted(_ id: AudioDeviceID) -> Bool {
+        var a = muteAddress; var value: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard id != 0, AudioObjectHasProperty(id, &a) else { return false }
+        return AudioObjectGetPropertyData(id, &a, 0, nil, &size, &value) == noErr && value != 0
+    }
+    static func unmute(_ id: AudioDeviceID) {
+        guard muted(id), settable(id, muteAddress) else { return }
+        var a = muteAddress; var value: UInt32 = 0
+        AudioObjectSetPropertyData(id, &a, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value)
+    }
+}
+
+enum VolumePolicy {
+    // Square-law taper: 0 is silent, 1 is unchanged, and the travel between sounds even.
+    static func gain(_ slider: Double) -> Double { slider.isFinite ? pow(min(1, max(0, slider)), 2) : 0 }
+    static func slider(_ gain: Double) -> Double { gain.isFinite ? min(1, max(0, gain)).squareRoot() : 0 }
+    /// Software gain for one lane. The master lives in the device when it has a volume
+    /// control, and falls back to software otherwise, so it is never applied twice.
+    static func laneGain(volume: Double, master: Double, muted: Bool, hardware: Bool) -> Double {
+        guard !muted, master > 0 else { return 0 }
+        return gain(volume) * (hardware ? 1 : gain(master))
+    }
+}
+
+/// Tells a volume change made by the user in macOS apart from the echo of our own write.
+struct SystemVolumeTracker {
+    static let settle: TimeInterval = 0.5
+    private var device: AudioDeviceID = 0
+    private var baseline: Double?
+    private var wroteAt = Date.distantPast
+    mutating func wrote(_ id: AudioDeviceID, at now: Date = Date()) { device = id; baseline = nil; wroteAt = now }
+    /// Returns the new master when the user changed the system volume, else nil.
+    mutating func observe(_ id: AudioDeviceID, _ level: Double, master: Double, at now: Date = Date()) -> Double? {
+        guard id == device, now.timeIntervalSince(wroteAt) >= Self.settle else { return nil }
+        guard let old = baseline else {
+            baseline = level
+            // Devices round to their own steps; only a larger difference is a real change.
+            return abs(level - master) > 0.04 ? level : nil
+        }
+        guard abs(level - old) > 0.001 else { return nil }
+        baseline = level
+        return level
     }
 }

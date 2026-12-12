@@ -32,6 +32,27 @@ struct RouteChecks {
         precondition(issue(3, 4, 3) != nil, "C cannot duplicate A")
         precondition(issue(3, 4, 2) != nil, "C cannot select a microphone")
         precondition(issue(6) != nil && issue(3, 4, 0, 6) != nil, "Aggregate paths must not bypass processing")
+        // Volume: full range, no double attenuation, mute and echo handling.
+        func gain(_ v: Double, _ m: Double, _ muted: Bool = false, _ hw: Bool = true) -> Double {
+            VolumePolicy.laneGain(volume: v, master: m, muted: muted, hardware: hw)
+        }
+        precondition(gain(0, 1) == 0 && gain(1, 0) == 0 && gain(1, 0, false, false) == 0, "Zero must be silent")
+        precondition(gain(1, 1) == 1 && gain(1, 1, false, false) == 1, "Full must be unattenuated")
+        precondition(gain(1, 0.3) == 1, "Hardware master must not be applied twice")
+        precondition(gain(1, 0.5, false, false) == 0.25, "Devices without a volume use software master")
+        precondition(gain(1, 1, true) == 0, "System mute silences every lane")
+        precondition((0...100).allSatisfy { abs(VolumePolicy.slider(VolumePolicy.gain(Double($0)/100)) - Double($0)/100) < 1e-9 })
+        let t = Date(timeIntervalSince1970: 0)
+        var tracker = SystemVolumeTracker()
+        tracker.wrote(3, at: t)
+        precondition(tracker.observe(3, 0.2, master: 0.5, at: t+0.1) == nil, "Echo of our own write is ignored")
+        precondition(tracker.observe(3, 0.49, master: 0.5, at: t+1) == nil, "Device rounding is not a user change")
+        precondition(tracker.observe(3, 0.49, master: 0.5, at: t+2) == nil)
+        precondition(tracker.observe(3, 0.505, master: 0.5, at: t+3) == 0.505, "Fine volume-key steps are followed")
+        precondition(tracker.observe(4, 0.9, master: 0.5, at: t+4) == nil, "Another device is not the system output")
+        tracker.wrote(3, at: t+5)
+        precondition(tracker.observe(3, 0.8, master: 0.5, at: t+6) == 0.8, "A change during settling is not lost")
+        print("Volume checks: PASS (full range, system master, mute, echo suppression)")
         print("Native routing checks: PASS (no BlackHole required, physical outputs, third lane, migration)")
     }
 }

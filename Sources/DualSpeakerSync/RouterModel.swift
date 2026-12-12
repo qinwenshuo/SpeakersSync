@@ -24,8 +24,17 @@ final class RouterModel: ObservableObject {
     @Published private(set) var lanes: [SpeakerLane] = []
     @Published var masterVolume: Double = 1 { didSet {
         if calibrating { cancelCalibration("总音量已改变，已取消校准。") }
+        if !adoptingSystemVolume { systemMuted = false; HardwareVolume.unmute(systemOutput) }
+        pushMaster(includeSystemOutput: !adoptingSystemVolume)
         updateGains(); UserDefaults.standard.set(masterVolume, forKey: "masterVolume")
     } }
+    @Published private(set) var systemMuted = false
+    private var adoptingSystemVolume = false
+    private var tracker = SystemVolumeTracker()
+    private var trackedOutput: UInt32 = 0
+    private var hardwareLanes: Set<UInt32> = []
+    private var connectedAt: [UInt32: Date] = [:]
+    private var volumeListener: AudioObjectPropertyListenerBlock?
     @Published private(set) var running = false
     @Published private(set) var starting = false
     @Published private(set) var status = "正在准备自动播放…"
@@ -93,6 +102,20 @@ final class RouterModel: ObservableObject {
             saveLane(0)
         }
         defaults.set(true, forKey: "liveConfigured")
+        if !defaults.bool(forKey: "volumeTaper") {
+            // v0.7 stored linear gain; keep the same loudness and balance on the new curve.
+            for index in lanes.indices { lanes[index].volume = VolumePolicy.slider(lanes[index].volume); saveLane(index) }
+            defaults.set(true, forKey: "volumeTaper")
+        }
+        // Start from what the Mac is set to now. The saved value is only a ceiling when the
+        // system output has no volume, so launching can never make a speaker jump louder.
+        let current = HardwareVolume.read(systemOutput)
+            ?? lanes.compactMap { HardwareVolume.read($0.deviceID) }.min().map { min($0, masterVolume) }
+        adoptingSystemVolume = true
+        if let current { masterVolume = current }
+        adoptingSystemVolume = false
+        systemMuted = HardwareVolume.muted(systemOutput)
+        watchSystemVolume()
         updateGains()
         monitor = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
@@ -117,12 +140,53 @@ final class RouterModel: ObservableObject {
     }
     private func updateGains() {
         guard let router else { return }
-        dss_master_volume(router, masterVolume)
+        dss_master_volume(router, masterVolume > 0 && !systemMuted ? 1 : 0)
         for lane in lanes {
-            dss_volume(router, UInt32(lane.id), lane.volume)
+            dss_volume(router, UInt32(lane.id), VolumePolicy.laneGain(volume: lane.volume, master: masterVolume,
+                muted: systemMuted, hardware: hardwareLanes.contains(lane.deviceID)))
             dss_delay(router, UInt32(lane.id), lane.delay)
             dss_enabled(router, UInt32(lane.id), lane.enabled && lane.deviceID != 0 ? 1 : 0)
         }
+    }
+    /// Applies the master to one speaker's own volume. Returns with the lane marked as
+    /// software-controlled when the device has no settable volume.
+    private func pushMaster(to id: UInt32) {
+        if HardwareVolume.write(id, masterVolume) { hardwareLanes.insert(id) } else { hardwareLanes.remove(id) }
+        if id == systemOutput { tracker.wrote(id) } else { HardwareVolume.unmute(id) }
+    }
+    private func pushMaster(includeSystemOutput: Bool) {
+        guard activated, !exiting else { return }
+        for lane in lanes where lane.enabled && lane.deviceID != 0 && lane.deviceID != systemOutput { pushMaster(to: lane.deviceID) }
+        if includeSystemOutput { pushMaster(to: systemOutput) }
+    }
+    /// Follows the default output: the volume keys only ever change that one device.
+    private func watchSystemVolume() {
+        guard trackedOutput != systemOutput else { return }
+        var volume = HardwareVolume.volumeAddress, mute = HardwareVolume.muteAddress
+        if let old = volumeListener, trackedOutput != 0 {
+            AudioObjectRemovePropertyListenerBlock(trackedOutput, &volume, .main, old)
+            AudioObjectRemovePropertyListenerBlock(trackedOutput, &mute, .main, old)
+        }
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            Task { @MainActor in self?.followSystemVolume() }
+        }
+        trackedOutput = systemOutput; volumeListener = listener
+        tracker.wrote(systemOutput)
+        guard systemOutput != 0 else { return }
+        if HardwareVolume.read(systemOutput) != nil { hardwareLanes.insert(systemOutput) } else { hardwareLanes.remove(systemOutput) }
+        AudioObjectAddPropertyListenerBlock(systemOutput, &volume, .main, listener)
+        AudioObjectAddPropertyListenerBlock(systemOutput, &mute, .main, listener)
+    }
+    private func followSystemVolume() {
+        guard activated, !sleeping, !exiting, trackedOutput == systemOutput else { return }
+        let muted = HardwareVolume.muted(systemOutput)
+        if muted != systemMuted {
+            if calibrating { cancelCalibration("系统静音状态已改变，已取消校准。") }
+            systemMuted = muted; updateGains()
+        }
+        guard let level = HardwareVolume.read(systemOutput),
+              let changed = tracker.observe(systemOutput, level, master: masterVolume) else { return }
+        adoptingSystemVolume = true; masterVolume = changed; adoptingSystemVolume = false
     }
     func setVolume(_ index: Int, _ value: Double) {
         guard !calibrating else { return }
@@ -143,7 +207,11 @@ final class RouterModel: ObservableObject {
                 ?? outputs.first { !used.contains($0.uid) }
             if let candidate { assignDevice(index, candidate) }
         }
-        lanes[index].enabled = enabled; saveLane(index); updateGains()
+        lanes[index].enabled = enabled; saveLane(index)
+        // The master may have moved while this lane was off but still connected.
+        let id = lanes[index].deviceID
+        if enabled && id != 0 && id != systemOutput { pushMaster(to: id) }
+        updateGains()
         reconcile(force: true)
     }
     func setDevice(_ index: Int, _ id: UInt32) {
@@ -181,7 +249,7 @@ final class RouterModel: ObservableObject {
             if let device, lanes[index].name != device.name { lanes[index].name = device.name }
         }
     }
-    func begin() { activated = true; reconcile(force: true) }
+    func begin() { activated = true; pushMaster(includeSystemOutput: false); reconcile(force: true) }
     func refresh() { reconcile(force: true) }
     func suspend() { cancelCalibration("电脑休眠，已取消校准。"); sleeping = true; stopEngine(); status = "休眠中，唤醒后自动恢复。" }
     func wake() { sleeping = false; reconcile(force: true) }
@@ -194,6 +262,14 @@ final class RouterModel: ObservableObject {
     private func reconcile(force: Bool = false) {
         guard activated, !sleeping, !exiting, !starting, let router else { return }
         refreshDevices()
+        if trackedOutput != systemOutput {
+            // macOS switched output, often to a newly connected speaker. Keep the current
+            // master instead of adopting that device's remembered, possibly much louder, level.
+            watchSystemVolume()
+            systemMuted = HardwareVolume.muted(systemOutput)
+            if !calibrating { pushMaster(to: systemOutput) }
+        }
+        followSystemVolume()
         if calibrating {
             let changed = calibrationDevices.contains { before in
                 !devices.contains { $0.id == before.id && $0.uid == before.uid && $0.rate == before.rate &&
@@ -243,6 +319,10 @@ final class RouterModel: ObservableObject {
         var laneError: String?
         for index in lanes.indices where lanes[index].enabled && desired[index] != 0 && engineIDs[index] == 0 {
             guard Date() >= laneAttempts[index] else { continue }
+            // Set the speaker's own level before any sound reaches it.
+            if desired[index] != systemOutput { pushMaster(to: desired[index]) }
+            connectedAt[desired[index]] = Date()
+            updateGains()
             let result = dss_set_output(router, UInt32(index), desired[index])
             if result == noErr {
                 lanes[index].issue = nil
@@ -253,6 +333,12 @@ final class RouterModel: ObservableObject {
                 let message = "\(lanes[index].title) 暂不可用（\(Self.errorText(result))），其他输出继续，后台会重试。"
                 lanes[index].issue = message; laneError = message
             }
+        }
+        // Bluetooth speakers may restore their own level shortly after connecting.
+        // Later changes made with a speaker's own buttons are left alone.
+        for (id, date) in connectedAt {
+            if Date().timeIntervalSince(date) > 5 { connectedAt[id] = nil }
+            else if id != systemOutput, let level = HardwareVolume.read(id), abs(level - masterVolume) > 0.04 { pushMaster(to: id) }
         }
         updateGains()
         if let laneError { status = laneError }
@@ -283,7 +369,7 @@ final class RouterModel: ObservableObject {
         if controlsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
                                   styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            window.title = "Dual Speaker Sync v0.7"; window.isReleasedWhenClosed = false
+            window.title = "Dual Speaker Sync v0.8"; window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ContentView(model: self)); window.center(); controlsWindow = window
         }
         controlsWindow?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
@@ -299,14 +385,16 @@ final class RouterModel: ObservableObject {
             calibrationMessage = "请先连接并开启至少两路输出，选择内置或有线麦克风，并将总音量设为非零。"; return
         }
         let selected = lanes.filter { $0.enabled && $0.deviceID != 0 && engineIDs[$0.id] == $0.deviceID }
-        let amplitude = min(0.04, masterVolume * (selected.map(\.volume).min() ?? 0) * 0.10)
+        let quietest = selected.map { VolumePolicy.laneGain(volume: $0.volume, master: masterVolume, muted: systemMuted,
+                                                            hardware: hardwareLanes.contains($0.deviceID)) }.min() ?? 0
+        let amplitude = min(0.04, quietest * 0.10)
         guard amplitude >= 0.001 else { calibrationMessage = "当前音量太低，无法测量。请确认各路与总音量非零后重试。"; return }
         invalidateCalibration()
         let microphone = calibrationMicID
         calibrationDevices = ([microphone, systemOutput] + selected.map(\.deviceID)).compactMap { id in devices.first { $0.id == id } }
         let speakers = selected.compactMap { lane -> CalibrationSpeaker? in
             guard let uid = lane.uid else { return nil }
-            return CalibrationSpeaker(id: lane.id, uid: uid, name: lane.name, oldVolume: lane.volume, oldDelay: lane.delay)
+            return CalibrationSpeaker(id: lane.id, uid: uid, name: lane.name, oldVolume: VolumePolicy.gain(lane.volume), oldDelay: lane.delay)
         }
         calibrating = true; calibrationProgress = 0
         calibrationCancelMessage = "已取消校准，原设置保持不变。"
@@ -368,7 +456,12 @@ final class RouterModel: ObservableObject {
                     completed += 1; calibrationProgress = Double(completed)/Double(total)
                 }
             }
-            calibrationReview = try CalibrationPlanner.suggestions(speakers)
+            // The planner works in linear gain; sliders use the tapered scale.
+            calibrationReview = try CalibrationPlanner.suggestions(speakers).map {
+                CalibrationSuggestion(id: $0.id, uid: $0.uid, name: $0.name, arrivalMS: $0.arrivalMS,
+                    oldDelay: $0.oldDelay, newDelay: $0.newDelay, oldVolume: VolumePolicy.slider($0.oldVolume),
+                    newVolume: VolumePolicy.slider($0.newVolume), snrDB: $0.snrDB)
+            }
             calibrationMessage = "测量完成，原设置尚未改变。请查看建议值，再选择应用或放弃。"
         } catch is CancellationError {
             calibrationMessage = calibrationCancelMessage
