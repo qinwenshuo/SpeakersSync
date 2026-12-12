@@ -13,13 +13,14 @@ SpeakersSync is a macOS menu bar app. It takes whatever your Mac is playing and 
 - **Automatic calibration** (experimental). Your Mac's microphone measures each speaker, then the app suggests delay and volume settings for you to accept or discard.
 - **Reconnects by itself** when a speaker drops out and comes back.
 - **Works with any app's audio**, with no extra audio driver to install.
+- **English and Simplified Chinese.** The app follows your system language, or you can choose one in the control panel.
 
 ## Requirements
 
 - macOS 14.2 or later
 - Xcode, or the Command Line Tools with Swift 5.9 or later, to build the app
 
-It has been tested on Apple Silicon only. The app's interface is currently in Chinese; the steps below include the button names.
+It has been tested on Apple Silicon only.
 
 ## Install
 
@@ -38,17 +39,17 @@ macOS will ask for permission to record system audio. The app needs this to pass
 ## Use
 
 1. Connect your speakers to the Mac.
-2. Click the speaker icon in the menu bar and choose **打开控制面板** (Open control panel).
+2. Click the speaker icon in the menu bar and choose **Open Control Panel**.
 3. Pick a device for Speaker A, B and C. One or two is fine too.
-4. Play something. Set the overall level with your volume keys, and balance the speakers with each one's **单独音量** (volume) slider.
+4. Play something. Set the overall level with your volume keys, and balance the speakers with each one's own **Volume** slider.
 
-Closing the window leaves the app running in the menu bar. To go back to normal playback, choose **退出并恢复普通播放** (Quit and restore normal playback).
+Closing the window leaves the app running in the menu bar. To go back to normal playback, choose **Quit and Restore Normal Playback**.
 
 ### Getting the speakers in sync
 
-**By ear:** click **Test Click**. Whichever speaker you hear first needs more **附加延迟** (delay). Adjust until the clicks merge into one.
+**By ear:** click **Test Click**. Whichever speaker you hear first needs more **Delay**. Adjust until the clicks merge into one.
 
-**Automatically:** put your Mac where you normally listen, keep the room quiet, and click **一键自动校准** (Calibrate). Each speaker plays a few short test sounds, which takes about 20–35 seconds. Nothing changes until you click **应用建议** (Apply).
+**Automatically:** put your Mac where you normally listen, keep the room quiet, and click **Calibrate**. Each speaker plays a few short test sounds, which takes about 20–35 seconds. Nothing changes until you click **Apply**.
 
 Bluetooth delay can change between connections, so you may need to adjust again after reconnecting.
 

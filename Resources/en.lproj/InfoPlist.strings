@@ -1,0 +1,2 @@
+NSAudioCaptureUsageDescription = "SpeakersSync captures your Mac's sound so it can play it on the speakers you choose. Audio is processed on your Mac and never uploaded.";
+NSMicrophoneUsageDescription = "The microphone is used only during calibration, to measure each speaker's delay and loudness. Recordings are never played back, saved or uploaded.";

@@ -97,10 +97,10 @@ enum RoutingPolicy {
         let selected = [a, b, c].filter { $0 != 0 }
         guard Set(selected).count == selected.count,
               selected.allSatisfy({ id in devices.contains { $0.id == id && $0.isUsableOutput } }) else {
-            return "每路可单独开启或关闭，选择的设备不能重复；不能选择麦克风、BlackHole 或多输出设备。"
+            return L("Each speaker needs its own device. Virtual and multi-output devices can't be used.", "每台音响需要选择不同的设备，不能选择虚拟设备或多输出设备。")
         }
         guard devices.contains(where: { $0.id == systemOutput && $0.isUsableOutput }) else {
-            return "请将系统设置 → 声音 → 输出切回普通扬声器，例如 MacBook Pro Speakers；新版无需 BlackHole 或多输出设备。"
+            return L("In System Settings → Sound → Output, choose a regular speaker, such as MacBook Pro Speakers.", "请在系统设置 → 声音 → 输出中选择普通扬声器，例如 MacBook Pro Speakers。")
         }
         return nil
     }

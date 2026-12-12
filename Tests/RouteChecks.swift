@@ -52,6 +52,10 @@ struct RouteChecks {
         precondition(tracker.observe(4, 0.9, master: 0.5, at: t+4) == nil, "Another device is not the system output")
         tracker.wrote(3, at: t+5)
         precondition(tracker.observe(3, 0.8, master: 0.5, at: t+6) == 0.8, "A change during settling is not lost")
+        precondition(AppLanguage.isChinese(["zh-Hans-US", "en-US"]) && AppLanguage.isChinese(["zh_TW"]))
+        precondition(!AppLanguage.isChinese(["en-US", "zh-Hans-US"]) && !AppLanguage.isChinese(["ja-JP"]) && !AppLanguage.isChinese([]))
+        precondition(AppLanguage.chinese.usesChinese && !AppLanguage.english.usesChinese)
+        print("Language checks: PASS (follows first system language, manual override)")
         print("Volume checks: PASS (full range, system master, mute, echo suppression)")
         print("Native routing checks: PASS (no BlackHole required, physical outputs, third lane, migration)")
     }

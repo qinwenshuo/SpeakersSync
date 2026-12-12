@@ -7,9 +7,10 @@ build_args=(--build-system native --disable-sandbox --cache-path "$PWD/.build/ca
 swift build "${build_args[@]}"
 bin_dir="$(swift build "${build_args[@]}" --show-bin-path)"
 app="$PWD/build/SpeakersSync.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/SpeakersSync" "$app/Contents/MacOS/SpeakersSync"
 cp AppInfo.plist "$app/Contents/Info.plist"
+cp -R Resources/*.lproj "$app/Contents/Resources/"
 # Finder / synced folders may add metadata that codesign rejects.
 xattr -cr "$app"
 codesign --force --sign - "$app"

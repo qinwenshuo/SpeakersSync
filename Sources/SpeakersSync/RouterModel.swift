@@ -9,7 +9,8 @@ struct SpeakerLane: Identifiable {
     let id: Int
     var uid: String?
     var deviceID: UInt32 = 0
-    var name: String = "未选择设备"
+    var deviceName = ""
+    var name: String { deviceName.isEmpty ? L("No device selected", "未选择设备") : deviceName }
     var issue: String?
     var enabled: Bool
     var volume: Double
@@ -19,11 +20,19 @@ struct SpeakerLane: Identifiable {
 
 @MainActor
 final class RouterModel: ObservableObject {
+    @Published var language = AppLanguage.current { didSet {
+        AppLanguage.current = language
+        if !calibrating { calibrationMessage = calibrationReview.isEmpty ? Self.calibrationHint : Self.calibrationDone }
+        for index in lanes.indices { lanes[index].issue = nil }
+        reconcile(force: true)
+    } }
+    private static var calibrationHint: String { L("Put your Mac or a wired microphone where you listen, and keep the room quiet.", "把 Mac 或有线麦克风放在听音位置，保持安静。") }
+    private static var calibrationDone: String { L("Done. Nothing has changed yet. Review the suggestions, then apply or discard them.", "测量完成，原设置尚未改变。请查看建议值，再选择应用或放弃。") }
     @Published private(set) var devices: [AudioDevice] = []
     @Published private(set) var systemOutput: UInt32 = 0
     @Published private(set) var lanes: [SpeakerLane] = []
     @Published var masterVolume: Double = 1 { didSet {
-        if calibrating { cancelCalibration("总音量已改变，已取消校准。") }
+        if calibrating { cancelCalibration(L("Calibration was canceled because the volume changed.", "总音量已改变，已取消校准。")) }
         if !adoptingSystemVolume { systemMuted = false; HardwareVolume.unmute(systemOutput) }
         pushMaster(includeSystemOutput: !adoptingSystemVolume)
         updateGains(); UserDefaults.standard.set(masterVolume, forKey: "masterVolume")
@@ -37,19 +46,19 @@ final class RouterModel: ObservableObject {
     private var volumeListener: AudioObjectPropertyListenerBlock?
     @Published private(set) var running = false
     @Published private(set) var starting = false
-    @Published private(set) var status = "正在准备自动播放…"
+    @Published private(set) var status = L("Getting ready…", "正在准备自动播放…")
     @Published private(set) var diagnostics = ""
     @Published private(set) var loginEnabled = false
     @Published private(set) var calibrating = false
     @Published private(set) var calibrationProgress = 0.0
-    @Published private(set) var calibrationMessage = "把 Mac 或有线麦克风放在听音位置，保持安静。"
+    @Published private(set) var calibrationMessage = RouterModel.calibrationHint
     @Published private(set) var calibrationReview: [CalibrationSuggestion] = []
     @Published private(set) var canUndoCalibration = false
     @Published var calibrationMicID: UInt32 = 0
     private var calibrationTask: Task<Void, Never>?
     private var calibrationDevices: [AudioDevice] = []
     private var calibrationUndo: [CalibrationSuggestion] = []
-    private var calibrationCancelMessage = "已取消校准，原设置保持不变。"
+    private var calibrationCancelMessage = L("Calibration canceled. Your settings haven't changed.", "已取消校准，原设置保持不变。")
     private var router: OpaquePointer?
     private var monitor: Timer?
     private var controlsWindow: NSWindow?
@@ -98,7 +107,7 @@ final class RouterModel: ObservableObject {
         // A first install starts on the existing system output. Saved selections always win.
         if !defaults.bool(forKey: "liveConfigured"), lanes.allSatisfy({ $0.uid == nil }),
            let device = outputs.first(where: { $0.id == systemOutput }) {
-            lanes[0].uid = device.uid; lanes[0].deviceID = device.id; lanes[0].name = device.name; lanes[0].enabled = true
+            lanes[0].uid = device.uid; lanes[0].deviceID = device.id; lanes[0].deviceName = device.name; lanes[0].enabled = true
             saveLane(0)
         }
         defaults.set(true, forKey: "liveConfigured")
@@ -181,7 +190,7 @@ final class RouterModel: ObservableObject {
         guard activated, !sleeping, !exiting, trackedOutput == systemOutput else { return }
         let muted = HardwareVolume.muted(systemOutput)
         if muted != systemMuted {
-            if calibrating { cancelCalibration("系统静音状态已改变，已取消校准。") }
+            if calibrating { cancelCalibration(L("Calibration was canceled because mute was switched on or off.", "系统静音状态已改变，已取消校准。")) }
             systemMuted = muted; updateGains()
         }
         guard let level = HardwareVolume.read(systemOutput),
@@ -219,10 +228,10 @@ final class RouterModel: ObservableObject {
         invalidateCalibration()
         lanes[index].issue = nil
         if id == 0 {
-            lanes[index].uid = nil; lanes[index].deviceID = 0; lanes[index].name = "未选择设备"; lanes[index].enabled = false
+            lanes[index].uid = nil; lanes[index].deviceID = 0; lanes[index].deviceName = ""; lanes[index].enabled = false
         } else if let device = outputs.first(where: { $0.id == id }) {
             guard !lanes.contains(where: { $0.id != index && $0.uid == device.uid }) else {
-                status = "这个设备已分配给另一路，请选择其他音响。"; return
+                status = L("That device is already used by another speaker. Choose a different one.", "这个设备已分配给另一路，请选择其他音响。"); return
             }
             assignDevice(index, device)
             lanes[index].enabled = true
@@ -231,7 +240,7 @@ final class RouterModel: ObservableObject {
     }
     private func assignDevice(_ index: Int, _ device: AudioDevice) {
         let saved = UserDefaults.standard.double(forKey: Self.delayKey(index, device.uid))
-        lanes[index].uid = device.uid; lanes[index].deviceID = device.id; lanes[index].name = device.name
+        lanes[index].uid = device.uid; lanes[index].deviceID = device.id; lanes[index].deviceName = device.name
         lanes[index].delay = Self.clamped(saved, maximum: 1000)
     }
     private func refreshDevices() {
@@ -246,14 +255,14 @@ final class RouterModel: ObservableObject {
         for index in lanes.indices {
             let device = outputs.first { $0.uid == lanes[index].uid }
             if lanes[index].deviceID != (device?.id ?? 0) { lanes[index].deviceID = device?.id ?? 0 }
-            if let device, lanes[index].name != device.name { lanes[index].name = device.name }
+            if let device, lanes[index].deviceName != device.name { lanes[index].deviceName = device.name }
         }
     }
     func begin() { activated = true; pushMaster(includeSystemOutput: false); reconcile(force: true) }
     func refresh() { reconcile(force: true) }
-    func suspend() { cancelCalibration("电脑休眠，已取消校准。"); sleeping = true; stopEngine(); status = "休眠中，唤醒后自动恢复。" }
+    func suspend() { cancelCalibration(L("Calibration was canceled because the Mac went to sleep.", "电脑休眠，已取消校准。")); sleeping = true; stopEngine(); status = L("Sleeping. Playback resumes when the Mac wakes.", "休眠中，唤醒后自动恢复。") }
     func wake() { sleeping = false; reconcile(force: true) }
-    func shutdown() { cancelCalibration("App 已退出。"); exiting = true; stopEngine() }
+    func shutdown() { cancelCalibration(L("The app quit.", "App 已退出。")); exiting = true; stopEngine() }
     private func stopEngine() {
         if let router { dss_stop(router) }
         running = false; engineIDs = [0, 0, 0]; engineDevices = [nil, nil, nil]; sourceDevice = nil
@@ -276,7 +285,7 @@ final class RouterModel: ObservableObject {
                     $0.inputs == before.inputs && $0.outputs == before.outputs }
             }
             if changed || systemOutput != sourceDevice?.id || dss_fault(router) != noErr {
-                cancelCalibration("设备或格式发生变化，已取消校准，请重新测量。")
+                cancelCalibration(L("Calibration was canceled because a device changed. Please try again.", "设备或格式发生变化，已取消校准，请重新测量。"))
             }
             return
         }
@@ -300,7 +309,7 @@ final class RouterModel: ObservableObject {
             starting = false
             guard result == noErr else {
                 nextAttempt = Date().addingTimeInterval(15)
-                status = "系统声音尚未接管（\(Self.errorText(result))）。请允许系统音频录制；授权后会自动重试，也可点击刷新。"
+                status = L("Can't capture system audio yet (\(Self.errorText(result))). Allow system audio recording; the app retries automatically, or click Refresh Devices.", "系统声音尚未接管（\(Self.errorText(result))）。请允许系统音频录制；授权后会自动重试，也可点击刷新。")
                 return
             }
             running = true; engineIDs = launchIDs; sourceDevice = currentSource
@@ -330,7 +339,7 @@ final class RouterModel: ObservableObject {
                 engineDevices[index] = devices.first { $0.id == desired[index] }
             } else {
                 laneAttempts[index] = Date().addingTimeInterval(5)
-                let message = "\(lanes[index].title) 暂不可用（\(Self.errorText(result))），其他输出继续，后台会重试。"
+                let message = L("\(lanes[index].title) isn't available (\(Self.errorText(result))). The others keep playing, and the app will retry.", "\(lanes[index].title) 暂不可用（\(Self.errorText(result))），其他输出继续，后台会重试。")
                 lanes[index].issue = message; laneError = message
             }
         }
@@ -342,11 +351,11 @@ final class RouterModel: ObservableObject {
         }
         updateGains()
         if let laneError { status = laneError }
-        else if activeCount > 0 { status = "正在输出到 \(activeCount) 个设备 · 设备和开关随时可改" }
-        else if lanes.contains(where: { $0.enabled }) { status = "等待已开启的音响连接 · 当前无输出" }
-        else { status = "全部输出已关闭 · 保持接管，当前静音" }
-        let capture = dss_captured_frames(router) == 0 ? "等待系统音频" : (dss_input_peak(router) > 0.00001 ? "输入有声音" : "输入静音")
-        diagnostics = capture + " · 缺帧 A: \(dss_underruns(router, 0))  B: \(dss_underruns(router, 1))  C: \(dss_underruns(router, 2))"
+        else if activeCount > 0 { status = L("Playing on \(activeCount) \(activeCount == 1 ? "speaker" : "speakers")", "正在 \(activeCount) 台音响上播放") }
+        else if lanes.contains(where: { $0.enabled }) { status = L("Waiting for a speaker to connect", "等待已开启的音响连接 · 当前无输出") }
+        else { status = L("All speakers are off, so your Mac is silent", "所有音响已关闭，当前静音") }
+        let capture = dss_captured_frames(router) == 0 ? L("Waiting for system audio", "等待系统音频") : (dss_input_peak(router) > 0.00001 ? L("Receiving sound", "输入有声音") : L("No sound playing", "输入静音"))
+        diagnostics = capture + L(" · Dropouts A: \(dss_underruns(router, 0))  B: \(dss_underruns(router, 1))  C: \(dss_underruns(router, 2))", " · 缺帧 A: \(dss_underruns(router, 0))  B: \(dss_underruns(router, 1))  C: \(dss_underruns(router, 2))")
     }
     private func poll() {
         let enabled = SMAppService.mainApp.status == .enabled
@@ -357,38 +366,38 @@ final class RouterModel: ObservableObject {
     func setLoginEnabled(_ enabled: Bool) {
         let path = Bundle.main.bundleURL.path
         guard !enabled || path.hasPrefix("/Applications/") || path.hasPrefix(NSHomeDirectory() + "/Applications/") else {
-            status = "请先将 App 移到“应用程序”文件夹，再开启登录时启动。"; return
+            status = L("Move the app to your Applications folder before turning on Open at Login.", "请先将 App 移到“应用程序”文件夹，再开启登录时启动。"); return
         }
         do {
             if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginEnabled = SMAppService.mainApp.status == .enabled
-            if enabled && !loginEnabled { status = "请在系统设置 → 通用 → 登录项中允许本 App。" }
-        } catch { status = "登录启动设置失败：\(error.localizedDescription)" }
+            if enabled && !loginEnabled { status = L("Allow the app in System Settings → General → Login Items.", "请在系统设置 → 通用 → 登录项中允许本 App。") }
+        } catch { status = L("Couldn't change Open at Login: \(error.localizedDescription)", "登录启动设置失败：\(error.localizedDescription)") }
     }
     func showControls() {
         if controlsWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
                                   styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-            window.title = "SpeakersSync v0.8"; window.isReleasedWhenClosed = false
+            window.title = "SpeakersSync"; window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: ContentView(model: self)); window.center(); controlsWindow = window
         }
         controlsWindow?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }
     private func invalidateCalibration() {
         if !calibrationReview.isEmpty || canUndoCalibration {
-            calibrationMessage = "设置已更改，可重新校准。"
+            calibrationMessage = L("Settings changed. You can calibrate again.", "设置已更改，可重新校准。")
         }
         calibrationReview = []; calibrationUndo = []; canUndoCalibration = false
     }
     func startCalibration() {
         guard canCalibrate, let router else {
-            calibrationMessage = "请先连接并开启至少两路输出，选择内置或有线麦克风，并将总音量设为非零。"; return
+            calibrationMessage = L("Connect and turn on at least two speakers, choose a built-in or wired microphone, and turn the volume up from zero.", "请先连接并开启至少两路输出，选择内置或有线麦克风，并将总音量设为非零。"); return
         }
         let selected = lanes.filter { $0.enabled && $0.deviceID != 0 && engineIDs[$0.id] == $0.deviceID }
         let quietest = selected.map { VolumePolicy.laneGain(volume: $0.volume, master: masterVolume, muted: systemMuted,
                                                             hardware: hardwareLanes.contains($0.deviceID)) }.min() ?? 0
         let amplitude = min(0.04, quietest * 0.10)
-        guard amplitude >= 0.001 else { calibrationMessage = "当前音量太低，无法测量。请确认各路与总音量非零后重试。"; return }
+        guard amplitude >= 0.001 else { calibrationMessage = L("The volume is too low to measure. Turn it up and try again.", "当前音量太低，无法测量。请确认各路与总音量非零后重试。"); return }
         invalidateCalibration()
         let microphone = calibrationMicID
         calibrationDevices = ([microphone, systemOutput] + selected.map(\.deviceID)).compactMap { id in devices.first { $0.id == id } }
@@ -397,8 +406,8 @@ final class RouterModel: ObservableObject {
             return CalibrationSpeaker(id: lane.id, uid: uid, name: lane.name, oldVolume: VolumePolicy.gain(lane.volume), oldDelay: lane.delay)
         }
         calibrating = true; calibrationProgress = 0
-        calibrationCancelMessage = "已取消校准，原设置保持不变。"
-        calibrationMessage = "等待麦克风授权；接下来会依次播放低音量测试音。"
+        calibrationCancelMessage = L("Calibration canceled. Your settings haven't changed.", "已取消校准，原设置保持不变。")
+        calibrationMessage = L("Waiting for microphone access. Quiet test sounds will play next.", "等待麦克风授权；接下来会依次播放低音量测试音。")
         calibrationTask = Task { [weak self] in
             guard let self else { return }
             await self.measureCalibration(router: router, microphone: microphone, amplitude: amplitude, speakers: speakers)
@@ -418,9 +427,9 @@ final class RouterModel: ObservableObject {
             default: granted = false
             }
             try Task.checkCancellation()
-            guard granted else { throw CalibrationIssue(message: "请在系统设置 → 隐私与安全性 → 麦克风中允许本 App。仅校准期间使用麦克风。") }
+            guard granted else { throw CalibrationIssue(message: L("Allow the app in System Settings → Privacy & Security → Microphone. The microphone is used only while calibrating.", "请在系统设置 → 隐私与安全性 → 麦克风中允许本 App。仅校准期间使用麦克风。")) }
             let begin = dss_calibration_begin(router, microphone)
-            guard begin == noErr else { throw CalibrationIssue(message: "麦克风启动失败：\(Self.errorText(begin))。请检查麦克风连接或是否被独占。") }
+            guard begin == noErr else { throw CalibrationIssue(message: L("Couldn't start the microphone: \(Self.errorText(begin)). Check that it's connected and not in use by another app.", "麦克风启动失败：\(Self.errorText(begin))。请检查麦克风连接或是否被独占。")) }
             // Let music fade and room reverberation settle before opening the first recording.
             try await Task.sleep(nanoseconds: 500_000_000)
             try Task.checkCancellation()
@@ -430,14 +439,14 @@ final class RouterModel: ObservableObject {
             for index in speakers.indices {
                 for attempt in 0..<3 {
                     try Task.checkCancellation()
-                    calibrationMessage = "测量 \(speakers[index].name) · 第 \(attempt+1)/3 次，请保持安静（\(completed+1)/\(total)）"
+                    calibrationMessage = L("Measuring \(speakers[index].name), \(attempt+1) of 3. Please keep quiet (\(completed+1)/\(total))", "测量 \(speakers[index].name) · 第 \(attempt+1)/3 次，请保持安静（\(completed+1)/\(total)）")
                     let started = dss_calibration_trial(router, UInt32(speakers[index].id), amplitude)
-                    guard started == noErr else { throw CalibrationIssue(message: "测试音启动失败：\(Self.errorText(started))。") }
+                    guard started == noErr else { throw CalibrationIssue(message: L("Couldn't play the test sound: \(Self.errorText(started)).", "测试音启动失败：\(Self.errorText(started))。")) }
                     try await Task.sleep(nanoseconds: 3_000_000_000)
                     try Task.checkCancellation()
                     guard dss_calibration_fault(router) == noErr,
                           let pointer = dss_calibration_end_trial(router) else {
-                        throw CalibrationIssue(message: "麦克风没有收到稳定录音，请检查权限、连接和系统负载后重测。")
+                        throw CalibrationIssue(message: L("The microphone recording was interrupted. Check its permission and connection, then try again.", "麦克风没有收到稳定录音，请检查权限、连接和系统负载后重测。"))
                     }
                     let recording = CalibrationRecording(pointer)
                     let measurement = await Task.detached(priority: .userInitiated) { recording.analyze() }.value
@@ -445,10 +454,10 @@ final class RouterModel: ObservableObject {
                     guard measurement.status == 0 else {
                         let reason: String
                         switch measurement.status {
-                        case 2: reason = "测试音太弱或环境太吵，请缩短麦克风距离并保持安静。"
-                        case 3: reason = "麦克风录音失真，请降低音响本体音量后重测。"
-                        case 4: reason = "有较强反射或多个到达峰，无法可靠判断，请移动麦克风后重测。"
-                        default: reason = "录音长度或时间基准不稳定，请重测。"
+                        case 2: reason = L("The test sound was too quiet or the room too noisy. Move the microphone closer and keep quiet.", "测试音太弱或环境太吵，请缩短麦克风距离并保持安静。")
+                        case 3: reason = L("The recording was distorted. Turn the speaker down and try again.", "麦克风录音失真，请降低音响本体音量后重测。")
+                        case 4: reason = L("Strong echoes made the result unreliable. Move the microphone and try again.", "有较强反射或多个到达峰，无法可靠判断，请移动麦克风后重测。")
+                        default: reason = L("The recording timing was unstable. Please try again.", "录音长度或时间基准不稳定，请重测。")
                         }
                         throw CalibrationIssue(message: "\(speakers[index].name)：\(reason)")
                     }
@@ -462,14 +471,14 @@ final class RouterModel: ObservableObject {
                     oldDelay: $0.oldDelay, newDelay: $0.newDelay, oldVolume: VolumePolicy.slider($0.oldVolume),
                     newVolume: VolumePolicy.slider($0.newVolume), snrDB: $0.snrDB)
             }
-            calibrationMessage = "测量完成，原设置尚未改变。请查看建议值，再选择应用或放弃。"
+            calibrationMessage = Self.calibrationDone
         } catch is CancellationError {
             calibrationMessage = calibrationCancelMessage
         } catch {
-            calibrationMessage = error.localizedDescription + " 原设置保持不变。"
+            calibrationMessage = error.localizedDescription + L(" Your settings haven't changed.", " 原设置保持不变。")
         }
     }
-    func cancelCalibration(_ message: String = "已取消校准，原设置保持不变。") {
+    func cancelCalibration(_ message: String = L("Calibration canceled. Your settings haven't changed.", "已取消校准，原设置保持不变。")) {
         guard calibrating else { return }
         calibrationCancelMessage = message; calibrationTask?.cancel()
         if let router { dss_calibration_end(router) }
@@ -478,15 +487,15 @@ final class RouterModel: ObservableObject {
         guard !calibrating, !calibrationReview.isEmpty else { return }
         guard calibrationReview.allSatisfy({ suggestion in
             lanes[suggestion.id].uid == suggestion.uid && lanes[suggestion.id].enabled && lanes[suggestion.id].deviceID != 0
-        }) else { invalidateCalibration(); calibrationMessage = "设备已改变，请重新校准。"; return }
+        }) else { invalidateCalibration(); calibrationMessage = L("A device changed. Please calibrate again.", "设备已改变，请重新校准。"); return }
         let plan = calibrationReview
         for item in plan {
             lanes[item.id].delay = item.newDelay; lanes[item.id].volume = item.newVolume; saveLane(item.id)
         }
         calibrationUndo = plan; canUndoCalibration = true; calibrationReview = []
-        updateGains(); calibrationMessage = "已应用校准，可点击撤销恢复之前的音量和延迟。"
+        updateGains(); calibrationMessage = L("Calibration applied. You can undo it to restore the previous settings.", "已应用校准，可点击撤销恢复之前的音量和延迟。")
     }
-    func discardCalibration() { calibrationReview = []; calibrationMessage = "已放弃建议，原设置保持不变。" }
+    func discardCalibration() { calibrationReview = []; calibrationMessage = L("Suggestions discarded. Your settings haven't changed.", "已放弃建议，原设置保持不变。") }
     func undoCalibration() {
         guard !calibrating, canUndoCalibration,
               calibrationUndo.allSatisfy({ lanes[$0.id].uid == $0.uid }) else { return }
@@ -494,7 +503,7 @@ final class RouterModel: ObservableObject {
             lanes[item.id].delay = item.oldDelay; lanes[item.id].volume = item.oldVolume; saveLane(item.id)
         }
         updateGains(); calibrationUndo = []; canUndoCalibration = false
-        calibrationMessage = "已恢复校准前的音量和延迟。"
+        calibrationMessage = L("Previous volume and delay restored.", "已恢复校准前的音量和延迟。")
     }
     private static func errorText(_ status: OSStatus) -> String {
         let u = UInt32(bitPattern: status)
